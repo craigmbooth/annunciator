@@ -34,7 +34,7 @@ The starting point is U.S. Graphics Company's own description of its TR-100 mach
 | Device | Means | Used for |
 |---|---|---|
 | **Bold** | look here | Region names, and the name of an agent or container that is in trouble. Nothing else. |
-| UPPERCASE | a region | `AGENTS`, `SYSTEM`, `EVENTS`, `REPOS`, `CONTAINERS`, `PROCESSES` |
+| UPPERCASE | a region | `AGENTS`, `SYSTEM`, `EVENTS`, `REPOS`, `CONTAINERS`, `CLAUDE LIMITS`, `PROCESSES` |
 | lowercase | a column | `task`, `branch`, `for`, `cpu`, `mem` |
 | *Oblique* | not first-hand | A state Herdr inferred from the screen rather than one the agent reported |
 | Underline | focused | The task of the terminal you're in, and toggles that are on |
@@ -154,6 +154,7 @@ Use only glyphs Berkeley Mono contains. It has `─ ├ └ │ ┬ ■ • · �
 | Agent tree | its rows | 24 |
 | Containers | its rows | 10 |
 | Repos | its rows | 8 |
+| Claude limits | one row per usage window | — |
 | Processes | top 8 by cpu | 8 |
 | System | its rows (GPU rows fold while the card is idle) | — |
 | Events | the rest | — |
@@ -175,7 +176,8 @@ Use only glyphs Berkeley Mono contains. It has `─ ├ └ │ ┬ ■ • · �
 
 **Rule.** Panels show things. Clicking a row goes to it: it focuses a terminal or selects a space. The only other actions create things (`+` for a tab, `new space`) or reorder them (drag a tab within its space, or a space among spaces, in the agent tree).
 
-- No kill, stop, restart, close or delete buttons in a panel. Destructive actions stay on keys, where they're deliberate.
+- No kill, stop, restart, close or delete buttons in a panel. Destructive actions stay on keys, or in a right-click menu, where they're deliberate.
+- In a right-click menu, a destructive item goes last, below a rule, in plain grey (red means error, never "this deletes"). If it would end an agent, it asks first.
 - No mod that reads credentials, downloads binaries or spends tokens on its own.
 
 **Why.** A dense screen gets clicked by accident. Nothing on it should be able to do damage.
@@ -190,7 +192,7 @@ Use only glyphs Berkeley Mono contains. It has `─ ├ └ │ ┬ ■ • · �
 
 - A state Herdr inferred from the screen is set in oblique.
 - A failed probe keeps its last value. It doesn't flash or go blank.
-- Values that aren't available (tokens, cost, context) aren't faked or estimated.
+- A value no source reports isn't faked or estimated. Context use (`ctx`) and the Claude limits come from Claude Code's own status line payload, not a guess; until a session reports, its `ctx` stays blank.
 - A count that climbs is believed over a snapshot. For example, a container whose restart count rose is treated as restarting even if the probe caught it during a moment of "running".
 
 ---

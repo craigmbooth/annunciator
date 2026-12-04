@@ -1,11 +1,11 @@
 // annunciator — one dense, terminal-like pane of glass over every agent and the machine.
 // One mod, several regions: the layout gives each block a `role` prop
-// (top, roster, events, pane, system, procs, repos, containers, limits, foot, wall, nav).
+// (top, roster, events, pane, system, procs, repos, containers, limits, foot, wall, nav, menu).
 // Grey when normal; blue-grey for structure (rules, headers); amber = needs you, red = error, green = done (unseen). Focus has no hue: it is a heavier rule, a neutral tint or an underline.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, run, panes, agents, focused, keys, window, setAgentOrder, terminals, spaces, layout, nextCommand } from "herdr";
+import { props, run, panes, agents, focused, keys, window, setAgentOrder, terminals, spaces, layout, nextCommand, openOverlay, closeOverlay } from "herdr";
 import {
   store, roster, trackEvents, noteLevel, level, LIMITS, RANK, shortPath,
   probeSystem, probeSensors, probeDf, probePs, probeCore, probeRepos, probeScreen, treeUsage, ownerOf, probeContext, contextOf,
@@ -50,7 +50,7 @@ const REPO_COLS = [
   { k: "path", w: "rest", min: 10, drop: 1 },
 ];
 
-const ROLES = ["top", "roster", "events", "pane", "system", "procs", "repos", "foot", "wall", "containers", "nav", "limits"];
+const ROLES = ["top", "roster", "events", "pane", "system", "procs", "repos", "foot", "wall", "containers", "nav", "limits", "menu"];
 
 // Roster columns, in display order. `drop`: lower goes first when space runs out.
 // The ctx cell: % of the context window the agent's Claude Code session has used. Blank for
@@ -170,6 +170,12 @@ export default class Annunciator extends View {
     // shown at all times, and the wall carries its own, so the keys work on and off the wall.
     if (this.role === "nav") {
       cx.spawn(async () => { for (;;) wallCommand(await nextCommand()); });
+    }
+    // menu: the right-click menu of an agent tree row, opened as a popup (openMenu below).
+    if (this.role === "menu") {
+      this.at = 0;
+      this.handle = cx.focus_handle();
+      this.handle.focus();
     }
   }
 
@@ -430,7 +436,7 @@ export default class Annunciator extends View {
       : x.k === "branch" && q.branch && q.branch !== spBranch ? cell(q.branch, x.w, { color: c.muted })
       : cell("", x.w, { blank: true }));
     return row(`pq-${q.pane}`, [cell(lead.text, lead.w, { color: c.dim }), div().flex_none().w(2 * CH).text_color(c.dim).child(q.mod ? "·" : "$"), ...cells],
-      { bg: q.focused ? c.sel : null, onClick: this.clicked(() => run("pane.focus", { pane: q.pane })) });
+      { bg: q.focused ? c.sel : null, onClick: this.clicked(() => run("pane.focus", { pane: q.pane })), onRight: rightClick(() => paneTarget(q)) });
   }
 
   agentRow(c, r, cols, now, focus, lead = null, spBranch = null) {
@@ -467,6 +473,7 @@ export default class Annunciator extends View {
       bar: stateBar(c, r.status),
       bg: focus ? c.sel : null,
       onClick: this.clicked(() => run("pane.focus", { pane: r.pane })),
+      onRight: rightClick(() => agentTarget(r)),
     });
   }
 
@@ -484,7 +491,9 @@ export default class Annunciator extends View {
       doing: [k.record ? "in-process sub-agent" : k.kept ? "has a pane" : "", { color: c.dim }],
     };
     // Children inherit agent/where/folder/branch from the row above: left blank so they read as a group.
-    const cells = cols.map((x) => (val[x.k] ? cell(val[x.k][0], x.w, { right: x.right, ...val[x.k][1], blank: x.k === "doing" }) : cell("", x.w, { blank: true })));
+    // A missing value is blank too, not "—": an in-process sub-agent has no pid or clock of its own,
+    // so for, cpu and mem don't apply to it.
+    const cells = cols.map((x) => (val[x.k] ? cell(val[x.k][0], x.w, { right: x.right, ...val[x.k][1], blank: true }) : cell("", x.w, { blank: true })));
     const click = k.record ? null : this.clicked(() => (k.kept ? run("pane.focus", { terminal: k.address }) : run("terminal.peek", { terminal: k.address })));
     const leadCell = cont ? [cell(cont.text, cont.w, { color: c.dim, blank: true })] : [];
     return row(`s-${k.address}`, [...leadCell, glyph(c, k.status, `sg-${k.address}`), ...cells], { bar: stateBar(c, k.status), onClick: click });
@@ -804,6 +813,41 @@ export default class Annunciator extends View {
         .children(lines));
   }
 
+  // ── menu: what you can do with one row of the agent tree ─────────────────
+  // A title line (what it's for), then one 16 px row per action. ↑/↓ move, Enter runs,
+  // Esc or a click beside it closes. Close sits last, below a rule, and asks first for an agent.
+  menu(c) {
+    const t = props() ?? {};
+    const items = actionsFor(t);
+    const choose = (i) => {
+      const it = items[i];
+      if (!it) return;
+      closeOverlay(t.overlay);
+      if (it.confirm) openOverlay({ mod: "confirm", kind: "dialog", width: 520, height: 176, props: it.confirm });
+      else run(it.cmd, it.args);
+    };
+    return v_flex().id("menu").track_focus(this.handle).size_full().bg(c.bg).border_1().border_color(c.headRule)
+      .on_key_down((e, cx) => {
+        if (e.key === "down") this.at = (this.at + 1) % items.length;
+        else if (e.key === "up") this.at = (this.at + items.length - 1) % items.length;
+        else if (e.key === "enter") choose(this.at);
+        else if (e.key === "escape") closeOverlay(t.overlay);
+        else return;
+        cx.stop_propagation();
+        cx.notify();
+      })
+      .child(div().h(ROW + 2).flex_none().px(CH).pt(1).border_b(1).border_color(c.rule).truncate().whitespace_nowrap()
+        .text_color(c.dim).child(t.title ?? ""))
+      .children(items.map((it, i) => div().id(`mi-${i}`).h(ROW + (it.sep ? 1 : 0)).flex_none().px(CH).truncate().whitespace_nowrap()
+        .when(Boolean(it.sep), (el) => el.border_t(1).border_color(c.rule))
+        .text_color(c.fg).cursor_pointer()
+        .when(i === this.at, (el) => el.bg(c.sel))
+        .hover((s) => s.bg(c.t.hover))
+        .on_hover((over, cx) => { if (over && this.at !== i) { this.at = i; cx.notify(); } })
+        .on_click(() => choose(i))
+        .child(it.label)));
+  }
+
   // Sizes this region's block to `rows` table rows (plus title and header). Only when it changes,
   // so dragging the divider sticks until the row count changes.
   fitHeight(id, rows, head = true) {
@@ -861,6 +905,51 @@ function slot(src, at, before, line) {
   if (src == null) return null;
   const index = before ? (src < at ? at - 1 : at) : (src < at ? at : at + 1);
   return index === src ? null : { index, line, edge: before ? "top" : "bottom" };
+}
+
+// ── the right-click menu: what it acts on, and what it offers ────────────────
+// Clicks still only navigate, create or reorder; the one destructive item, Close, is last,
+// under a rule, and asks first when it would end an agent (DESIGN.md, rule 16).
+const MENU_W = 30; // characters
+
+function agentTarget(r) {
+  const word = r.status === "working" ? ", which is still working" : r.status === "blocked" ? ", which is waiting on you" : "";
+  return { pane: r.pane, terminal: r.address, tab: r.tab, space: r.space, cwd: r.cwd, title: r.task, agent: true, pinned: Boolean(r.pinned),
+    where: r.where, ending: `This ends the ${r.agent} agent in ${r.where}${word}.` };
+}
+function paneTarget(q) {
+  const sp = spaces().find((s) => s.tabs.some((tb) => tb.id === q.tab));
+  const title = q.mod ? (q.title || q.mod) : `${q.program?.name ?? "shell"}${q.cwd ? "  " + shortPath(q.cwd) : ""}`;
+  return { pane: q.pane, terminal: q.terminal, tab: q.tab, space: sp?.id ?? null, cwd: q.cwd, title, agent: false, mod: Boolean(q.mod) };
+}
+
+function actionsFor(t) {
+  const inTab = panes().filter((q) => q.tab === t.tab);
+  const me = inTab.find((q) => q.pane === t.pane);
+  const out = [];
+  if (t.terminal) out.push({ label: "Peek", cmd: "terminal.peek", args: { terminal: t.terminal } });
+  if (inTab.length > 1) out.push({ label: me?.zoomed ? "Unzoom" : "Zoom", cmd: "pane.zoom", args: { pane: t.pane } });
+  out.push({ label: "Split right", cmd: "pane.split", args: { direction: "right", pane: t.pane } });
+  out.push({ label: "Split down", cmd: "pane.split", args: { direction: "down", pane: t.pane } });
+  if (t.space) out.push({ label: "New tab in this folder", cmd: "tab.new", args: { space: t.space, ...(t.cwd ? { folder: t.cwd } : {}) } });
+  if (t.tab) out.push({ label: "Rename tab…", cmd: "tab.rename", args: { id: t.tab } });
+  if (t.agent) out.push({ label: t.pinned ? "Unpin" : "Pin to top", cmd: "terminal.pin", args: { terminal: t.terminal, pinned: !t.pinned } });
+  const close = { pane: t.pane };
+  out.push(t.agent
+    ? { label: "Close agent…", sep: true, confirm: { title: `Close ${t.title}?`, detail: t.ending, command: { name: "pane.close", args: close } } }
+    : { label: t.mod ? "Close pane" : "Close shell", sep: true, cmd: "pane.close", args: close });
+  return out;
+}
+
+// A right press on a row opens its menu at the pointer, sized to fit its items.
+function rightClick(target) {
+  return (_e, cx) => {
+    cx.stop_propagation();
+    const t = target();
+    const n = actionsFor(t).length;
+    openOverlay({ mod: "annunciator", kind: "popup", frame: "none", width: Math.round(MENU_W * CH + 2 * CH),
+      height: 2 + (ROW + 2) + n * ROW + 1, props: { role: "menu", ...t } });
+  };
 }
 
 const hasNode = (n, id) => Boolean(n && (n.id === id || (n.children ?? []).some((c) => hasNode(c, id))));

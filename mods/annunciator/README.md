@@ -30,7 +30,7 @@ root column (look: Berkeley Mono 12, titlebar none, colors below)
       roster  (annunciator:roster)  fits its rows, cap 24
       main    {tab:"active"}  the live terminals; pane frame gap 1, radius 0, focus 2px grey, NO pane header
     side column weight 1, min 420
-      system      (annunciator:system)      fixed 274px
+      system      (annunciator:system)      fits its rows (GPU rows fold while idle)
       events      (annunciator:events)      weight 1: takes what's left
       repos       (annunciator:repos)       fits, cap 8
       containers  (annunciator:containers)  fits, cap 10
@@ -46,7 +46,7 @@ The `px` sizes in the file change at runtime. Regions call `layout.resize` to fi
 | Role | Shows | Data, how often | Clicks |
 |---|---|---|---|
 | `top` | Only what needs you or has errored, with how long it's waited, plus machine warnings; empty when all is calm. A clock only in the narrow layout (otherwise the SYSTEM title has it). Window buttons. | Herdr state; system levels every 5 s | — |
-| `roster` | **Agent tree.** For each space, a header line (name, branch, `+`), then every pane: `├─ 1` or `├─ 2.1` for a pane in a split tab. Agents get a full row: glyph, task, branch (blank when it matches the space's), for, ctx (% of the context window used, from the status line's `context_window`; amber at 80%, red at 95%, `LIMITS.context`; blank for anything that isn't Claude Code), cpu, mem, doing (or the question a blocked agent is asking). Shells (`$`) and mod panes (`·`) get one muted line. Sub-agents nest under their agent. Title: `N spaces · N agents`, then toggles `faults only`, `by urgency` (a flat triage list with a where column), `new space`. | `agents()`, `panes()`, `terminals()`, `spaces()`, `hc get`; `/proc` CPU every 5 s; screen read once when an agent becomes blocked; `~/.cache/annunciator/context/<claude pid>.json` every 5 s, for running `claude` processes only | A pane line focuses that pane; a space line selects the space; `+` runs `tab.new` in that space's working folder; clicking an agent's glyph folds its sub-agents; dragging a tab's line (any of its panes) moves it within its space (`tab.move`), dragging a space line moves the space (`space.move`, same machine only). A 2 px grey rule shows where it lands; leaving the tree cancels. Herdr has no command to move a tab to another space, so other spaces show no rule. |
+| `roster` | **Agent tree.** For each space, a header line (name, branch, `+`), then every pane: `├─ 1` or `├─ 2.1` for a pane in a split tab. Agents get a full row: glyph, task, branch (blank when it matches the space's), for, ctx (% of the context window used, from the status line's `context_window`; amber at 80%, red at 95%, `LIMITS.context`; blank for anything that isn't Claude Code), cpu, mem, doing (or the question a blocked agent is asking). Shells (`$`) and mod panes (`·`) get one muted line. Sub-agents nest under their agent. Title: `N spaces · N agents`, then toggles `faults only`, `by urgency` (a flat triage list with a where column), `new space`. | `agents()`, `panes()`, `terminals()`, `spaces()`, `hc get`; `/proc` CPU every 5 s; screen read once when an agent becomes blocked; `~/.cache/annunciator/context/<claude pid>.json` every 5 s, for running `claude` processes only | A pane line focuses that pane; a space line selects the space; `+` runs `tab.new` in that space's working folder; clicking an agent's glyph folds its sub-agents; dragging a tab's line (any of its panes) moves it within its space (`tab.move`), dragging a space line moves the space (`space.move`, same machine only). A 2 px grey rule shows where it lands; leaving the tree cancels. Herdr has no command to move a tab to another space, so other spaces show no rule. A right-click on an agent or pane line opens its menu (the `menu` role). |
 | `events` | Time-ordered log: agent state changes, system thresholds crossed, container state changes. Newest first, filling whatever height the side column has left; older entries scroll. It is the side column's only flexible panel, so it shrinks first when the window is short. | Kept in memory; the last 500 saved to localStorage | Focuses the agent |
 | `system` | Label/value table in TR-100 style: cpu, cores, load, pressure, memory, swap, GPU (NVIDIA, through `nvidia-smi`), temperatures, disk, disk and network I/O, with bars and sparklines | `/proc`, hwmon, `nvidia-smi`, `df`, every 5 s | — |
 | `repos` | One row per git repo the terminals are in: branch, dirty, ahead, behind, number of agents, path | `git status --porcelain=v2`, every 30 s | — |
@@ -56,6 +56,7 @@ The `px` sizes in the file change at runtime. Regions call `layout.resize` to fi
 | `foot` | Key hints in plain words, the layout name, counts | `keys()` | — |
 | `wall` | Two-line header over each column of Agent Wall: glyph, n/N, task, where, agent, folder, branch, time in state; then what the agent is doing | Same as roster, every 5 s | Focuses that terminal |
 | `nav` | Draws nothing (0 px). Takes the Agent Wall commands `annunciator.wall`, `.left` and `.right` (`wall.js`) | — | — |
+| `menu` | The right-click menu of an agent tree line, opened by `rightClick()` as a `kind: "popup"` overlay at the pointer, `frame: "none"`, sized to its items. A dim title (the line's task or shell), then: Peek, Zoom/Unzoom (split tabs only), Split right, Split down, New tab in this folder, Rename tab…, Pin to top/Unpin (agents only), and below a rule Close agent… (asks first, through Herdr's `confirm` dialog) or Close shell / Close pane (doesn't ask). ↑/↓, Enter, Esc. `actionsFor()` builds the list. | Props from the line: `agentTarget()` / `paneTarget()` | Runs the item, then closes |
 | `pane` | Pane header. **Not used in any layout now** (the agent tree already says everything it did), but kept. | | |
 
 Docker rules (`ctKind()` in data.js), worst first:
@@ -77,7 +78,7 @@ A failed read never blanks the panel. The last good list stays up, and after thr
 - **How it works:** `wall.js`. The original children are kept in shared state (`annunciator.wall`), so a wall left open survives a restart. The 0 px `annunciator-nav` block (`annunciator:nav`) receives the key commands, and the wall carries its own copy; it must stay in an always-visible place, because `<mod>.<command>` only reaches copies that are shown.
 - **Constraints:** the terminals block must keep the id `main`, and the tree must stay shallow (`layout.set` refuses nesting deeper than 16 levels). `layout.set` only works on personal layouts.
 
-## 4. Design principles (condensed; the full version is in `design-principles.md`)
+## 4. Design principles (condensed; the full version is in `DESIGN.md` at the repository root)
 
 1. **Density is the point.** Rows are 16 px, titles 18 px. No cards, padding or gaps. Everything is visible without opening anything.
 2. **Character grid.** One character is 7.2 px. Columns are fixed widths in characters; numbers are right-aligned. Text is cut short with `…` and never wraps. Columns drop out whole, in a stated order; spare width goes to the longest content (task, then branch).
@@ -120,13 +121,13 @@ A failed read never blanks the panel. The last good list stays up, and after thr
 15. **Hierarchy is drawn as a `tree`:** `├─ └─ │`, drawn dim.
 16. **Read first, act gently.**
     - Clicks only navigate, create or reorder.
-    - No kill, stop or close buttons; destructive actions stay on keys.
+    - No kill, stop or close buttons; destructive actions stay on keys or in a right-click menu, last, below a rule, and asking first when they'd end an agent.
     - No mod that reads credentials, downloads binaries or spends tokens.
 17. **Only the working spinner moves.**
 18. **Be honest about the data:**
     - Inferred states are oblique.
     - A failed probe keeps its last value.
-    - Don't fake values Herdr doesn't expose (tokens, cost, context).
+    - Don't fake or estimate values no source reports. `ctx` and the Claude limits are read from Claude Code's status line payload; blank until it reports.
 
 **Checklist for a new panel:**
 - Does it show something new?
@@ -185,9 +186,9 @@ A failed read never blanks the panel. The last good list stays up, and after thr
 - **Never dragged:** drag-to-reorder in the agent tree has only been checked with `herdr-app check`, a screenshot, and `tab.move` run by hand. The mouse handling itself (`draggable`, `dragOver`, `drop` in main.js) hasn't been tried with a real pointer yet.
 - **Never clicked:** the click actions in the agent tree and containers panel (space select, pane focus, `+` new tab, `new space`, unfolding a project) have never been clicked. Only their command arguments were checked against `herdr-app commands`.
 - **Never seen on screen:** the `by urgency` flat view.
+- **Right-click menu, never right-clicked:** the menu and the confirm dialog were opened through a temporary test command and checked by screenshot (layout, sizes, text fit). The right press on a real row, hover, the keys and each item's command haven't been tried with a real pointer. Rename tab… relies on Herdr asking for the name when `tab.rename` comes without one, as the shipped `menu` mod does for `pane.rename`.
 - **Previews out of date:** `annunciator.svg` and `annunciator-narrow.svg`.
 - **Ideas not yet built:**
   - a read-only listening-ports panel, attributing each port to an agent
   - PR and checks columns on REPOS (via `gh`, which reaches GitHub)
   - a recent-commits panel
-  - a context-size column in the agent list

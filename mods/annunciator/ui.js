@@ -57,6 +57,7 @@ export function row(id, cells, opts = {}) {
     .border_color(opts.bar ?? "#00000000");
   if (opts.bg) el = el.bg(opts.bg);
   if (opts.onClick) el = el.cursor_pointer().hover((s) => s.bg(c.t.hover)).on_click(opts.onClick);
+  if (opts.onRight) el = el.on_mouse_down("right", opts.onRight);
   return el.pl(CH - 3).children(cells);
 }
 

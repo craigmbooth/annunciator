@@ -18,7 +18,7 @@ web                                                                             
 
 | Region | Shows |
 |---|---|
-| **Agent tree** (above the terminals) | Every space, then every pane in it: `├─ 1` for a tab, `├─ 2.1` for a pane in a split tab. Agents get a full row: state symbol, task, branch, time in state, context used (`ctx`: yellow at 80%, red at 95%), cpu (yellow above 100%, more than one whole core), memory, and what they're doing (or the question they're asking). Shells and other panes get one muted line. Click a row to go to it. Drag a tab's row to reorder tabs within its space, or a space's name line to reorder spaces. `+` opens a tab in that space's folder. |
+| **Agent tree** (above the terminals) | Every space, then every pane in it: `├─ 1` for a tab, `├─ 2.1` for a pane in a split tab. Agents get a full row: state symbol, task, branch, time in state, context used (`ctx`: yellow at 80%, red at 95%), cpu (yellow above 100%, more than one whole core), memory, and what they're doing (or the question they're asking). Shells and other panes get one muted line. Click a row to go to it. Right-click an agent or shell for a menu: peek, zoom, split, new tab in its folder, rename the tab, pin, close. Drag a tab's row to reorder tabs within its space, or a space's name line to reorder spaces. `+` opens a tab in that space's folder. |
 | **Terminals** | The shown tab, framed with 1 px rules, without a pane header. |
 | **System** | CPU, cores, load, pressure, memory, swap, NVIDIA GPU, temperatures, disk, disk and network I/O, as a label/value table with bars and sparklines. While the GPU is idle its three rows fold into one `gpu idle` line. Holds the clock. |
 | **Events** | Every agent state change, system threshold crossed and container state change, newest first. |
@@ -118,7 +118,7 @@ Mods are trusted code in Herdr, so here is everything this one does outside Herd
   - `hc get` and `hc read` (Herdr's own core: agent timing, and the last line of a blocked agent's screen)
 - **Network:** none.
 - **Files:** reads `/proc`, `/sys`, `~/.cache/annunciator/claude-limits.json` and `~/.cache/annunciator/context/` (written by your status line, see Install), and writes nothing outside Herdr's per-mod storage.
-- **Actions:** clicks only navigate, create or reorder (focus a pane, select a space, new tab, new space, drag a tab or space to a new position). There are no kill, stop, restart or close buttons.
+- **Actions:** clicks only navigate, create or reorder (focus a pane, select a space, new tab, new space, drag a tab or space to a new position). There are no kill, stop, restart or close buttons. The one destructive action is Close in an agent tree row's right-click menu: closing an agent asks first; closing a shell doesn't.
 
 Agent Wall uses only Herdr's API.
 
