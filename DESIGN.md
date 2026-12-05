@@ -50,7 +50,7 @@ The starting point is U.S. Graphics Company's own description of its TR-100 mach
 | Amber | `#ffb700` | **Needs you**: an agent is waiting on a person, or a reading is nearing its limit | history, machine warnings you can ignore |
 | Red | `#ff4136` | **Error**: something failed or is failing (an agent errored, a container is restarting or unhealthy, a metric is critical) | history, emphasis, deleting, closing |
 | Green | `#3fbf74` | **Done, not yet seen**: finished work waiting for you to read it | "OK", healthy, running, history |
-| Blue-grey | `#2b3442` lines, `#8494a8` header text, `#465263` header rule | **Structure**: dividers, rules, region names, column headers | data, focus, state |
+| Blue-grey | `#2b3442` lines, `#8494a8` header text, `#465263` header rule | **Structure**: dividers, rules, region names, column headers, the pace marker on Claude limit bars (amber once usage is ahead of pace) | data, focus, state |
 
 The tests:
 

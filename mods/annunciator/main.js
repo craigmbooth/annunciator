@@ -658,6 +658,14 @@ export default class Annunciator extends View {
     const WIN = 9, USED = 5, RESETS = 9, IN = 8;
     const barW = Math.max(6, Math.min(60, chars - WIN - USED - RESETS - IN - 4));
     const at = (ms) => (ms - now < 86400000 ? clock(ms, false) : `${DAYS[new Date(ms).getDay()]} ${clock(ms, false)}`);
+    // Pace: the share of the window already gone, so where the bar would be with steady use
+    // (2.5 h left of a 5 hour window → 50%). Fill past the marker means ahead of pace.
+    const pace = (w) => (w.span && w.resets != null ? Math.max(0, Math.min(1, 1 - (w.resets - now) / w.span)) : null);
+    // The bar with a 2 px rule over it at the pace mark: blue-grey while on or under pace, amber once ahead of it.
+    const paced = (barCell, frac, used) => frac == null ? barCell
+      : h_flex().relative().flex_none().w(barW * CH).h(ROW).items_center().child(barCell)
+        .child(div().absolute().top(2).bottom(2).w(2).bg(used > frac ? c.amber : c.head)
+          .left(Math.min(barW * CH - 2, Math.round(frac * barW * CH))));
     const lines = (L?.windows ?? []).map((w) => {
       const gone = w.resets != null && w.resets <= now; // the window reset since this reading
       const l = gone ? "ok" : lvl[`claude_${w.key}`] ?? "ok";
@@ -665,7 +673,7 @@ export default class Annunciator extends View {
       return row(`lm-${w.key}`, [
         cell(w.label, WIN, { color: c.dim }),
         cell(gone ? "—" : pct(w.pct), USED, { right: true, color: col, bold: l !== "ok" }),
-        cell(gone ? "" : bar(w.pct / 100, barW), barW, { color: l === "ok" ? c.dim : col, blank: true }),
+        paced(cell(gone ? "" : bar(w.pct / 100, barW), barW, { color: l === "ok" ? c.dim : col, blank: true }), gone ? null : pace(w), w.pct / 100),
         cell(w.resets == null ? "" : gone ? "reset" : at(w.resets), RESETS, { right: true, color: c.muted }),
         cell(w.resets == null || gone ? "" : `in ${ago(w.resets - now)}`, IN, { right: true, color: c.dim }),
       ]);

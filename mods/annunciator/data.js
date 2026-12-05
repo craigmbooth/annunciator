@@ -211,6 +211,9 @@ export function probeSensors() {
 // status line script saves just that part here. Nothing reads credentials.
 export const LIMITS_FILE = ".cache/annunciator/claude-limits.json";
 const WINDOW_NAMES = { five_hour: "5 hour", seven_day: "7 day", spend_limit: "spend" };
+// How long each window lasts, for the pace marker (seven_day_opus and the like match by prefix).
+const WINDOW_SPANS = { five_hour: 5 * 3600e3, seven_day: 7 * 86400e3 };
+const spanOf = (key) => Object.entries(WINDOW_SPANS).find(([k]) => key === k || key.startsWith(`${k}_`))?.[1] ?? null;
 const when = (v) => (v == null ? null : typeof v === "number" ? v * 1000 : Date.parse(v) || null);
 
 export function probeLimits() {
@@ -222,7 +225,7 @@ export function probeLimits() {
     for (const [key, v] of Object.entries(d.rate_limits ?? {})) {
       if (!v || typeof v !== "object") continue;
       const label = WINDOW_NAMES[key] ?? key.replace(/_/g, " ");
-      if (v.used_percentage != null) windows.push({ key, label, pct: Number(v.used_percentage), resets: when(v.resets_at) });
+      if (v.used_percentage != null) windows.push({ key, label, pct: Number(v.used_percentage), resets: when(v.resets_at), span: spanOf(key) });
       else if (v.used_usd != null && v.limit_usd) {
         windows.push({ key, label: v.period ? `${label} ${v.period}` : label, pct: (100 * v.used_usd) / v.limit_usd, resets: when(v.resets_at) });
       }
